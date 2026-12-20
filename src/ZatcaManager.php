@@ -42,6 +42,38 @@ class ZatcaManager
     }
 
     /**
+     * Name the owner every later call works on: its certificate, its invoice counter
+     * and its hash chain. Null returns to the application's only owner.
+     */
+    public function forOwner(?int $ownerId): static
+    {
+        $this->owner()->set($ownerId);
+
+        return $this;
+    }
+
+    /**
+     * Run the callback as another owner, then return to the one that was set before.
+     */
+    public function asOwner(?int $ownerId, callable $callback): mixed
+    {
+        return $this->owner()->runAs($ownerId, $callback);
+    }
+
+    /**
+     * The owner the package is working on; null when none was named.
+     */
+    public function ownerId(): ?int
+    {
+        return $this->owner()->id();
+    }
+
+    protected function owner(): OwnerContext
+    {
+        return $this->app->make(OwnerContext::class);
+    }
+
+    /**
      * Get the invoice builder.
      */
     public function invoice(): InvoiceBuilder
@@ -417,17 +449,17 @@ class ZatcaManager
         ];
 
         if ($all || ($options['compliance'] ?? false) || ($options['certificates'] ?? false)) {
-            $results['compliance_certificates'] = ZatcaCertificate::where('type', 'compliance')->count();
-            ZatcaCertificate::where('type', 'compliance')->delete();
+            $results['compliance_certificates'] = ZatcaCertificate::forOwner($this->ownerId())->where('type', 'compliance')->count();
+            ZatcaCertificate::forOwner($this->ownerId())->where('type', 'compliance')->delete();
         }
 
         if ($all || ($options['production'] ?? false) || ($options['certificates'] ?? false)) {
-            $results['production_certificates'] = ZatcaCertificate::where('type', 'production')->count();
-            ZatcaCertificate::where('type', 'production')->delete();
+            $results['production_certificates'] = ZatcaCertificate::forOwner($this->ownerId())->where('type', 'production')->count();
+            ZatcaCertificate::forOwner($this->ownerId())->where('type', 'production')->delete();
         }
 
         if ($all || ($options['csr'] ?? false)) {
-            $storagePath = storage_path('zatca');
+            $storagePath = $this->owner()->path(storage_path('zatca'));
             $files = ['csr.pem', 'private_key.pem'];
 
             foreach ($files as $filename) {
@@ -440,8 +472,9 @@ class ZatcaManager
         }
 
         if ($all || ($options['invoices'] ?? false)) {
-            $results['invoices'] = ZatcaInvoice::count();
-            ZatcaInvoice::truncate();
+            // Never truncate: the table also holds the other owners' chains.
+            $results['invoices'] = ZatcaInvoice::forOwner($this->ownerId())->count();
+            ZatcaInvoice::forOwner($this->ownerId())->delete();
             $this->resetIcvCounter();
         }
 

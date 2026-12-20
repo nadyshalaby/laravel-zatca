@@ -6,15 +6,19 @@ use Corecave\Zatca\Certificate\Certificate;
 use Corecave\Zatca\Certificate\CertificateManager;
 use Corecave\Zatca\Certificate\CsrGenerator;
 use Corecave\Zatca\Contracts\ApiClientInterface;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 
 class RenewCsidCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      */
     protected $signature = 'zatca:renew-csid
                             {--otp= : OTP from FATOORA portal}
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--force : Force renewal even if certificate is not expiring}';
 
     /**
@@ -30,6 +34,8 @@ class RenewCsidCommand extends Command
         CsrGenerator $csrGenerator,
         ApiClientInterface $client
     ): int {
+        $this->useOwnerOption();
+
         $this->info('ZATCA Production CSID Renewal');
         $this->newLine();
 

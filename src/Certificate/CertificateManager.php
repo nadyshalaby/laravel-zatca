@@ -5,6 +5,8 @@ namespace Corecave\Zatca\Certificate;
 use Corecave\Zatca\Contracts\CertificateInterface;
 use Corecave\Zatca\Exceptions\CertificateException;
 use Corecave\Zatca\Models\ZatcaCertificate;
+use Corecave\Zatca\OwnerContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 
@@ -14,9 +16,28 @@ class CertificateManager
 
     protected ?CertificateInterface $cachedCertificate = null;
 
-    public function __construct(array $config = [])
+    protected OwnerContext $owner;
+
+    public function __construct(array $config = [], ?OwnerContext $owner = null)
     {
         $this->config = $config;
+        $this->owner = $owner ?? new OwnerContext;
+    }
+
+    /**
+     * The current owner's certificates: each owner is onboarded with its own.
+     */
+    protected function certificates(): Builder
+    {
+        return ZatcaCertificate::query()->forOwner($this->owner->id());
+    }
+
+    /**
+     * The current owner's folder, when certificates are stored as files.
+     */
+    protected function filePath(): string
+    {
+        return $this->owner->path($this->config['path'] ?? storage_path('zatca/certificates'));
     }
 
     /**
@@ -52,7 +73,7 @@ class CertificateManager
      */
     public function getById(int $id): ?CertificateInterface
     {
-        $model = ZatcaCertificate::find($id);
+        $model = $this->certificates()->find($id);
 
         if (! $model) {
             return null;
@@ -69,7 +90,7 @@ class CertificateManager
         $storage = $this->config['storage'] ?? 'database';
 
         if ($storage === 'database') {
-            ZatcaCertificate::where('type', $type)->update(['is_active' => false]);
+            $this->certificates()->where('type', $type)->update(['is_active' => false]);
         }
     }
 
@@ -78,7 +99,7 @@ class CertificateManager
      */
     public function delete(int $id): bool
     {
-        return ZatcaCertificate::destroy($id) > 0;
+        return $this->certificates()->whereKey($id)->delete() > 0;
     }
 
     /**
@@ -86,7 +107,7 @@ class CertificateManager
      */
     public function all(): array
     {
-        return ZatcaCertificate::all()
+        return $this->certificates()->get()
             ->map(fn ($model) => $this->modelToCertificate($model))
             ->toArray();
     }
@@ -116,7 +137,7 @@ class CertificateManager
      */
     public function getExpiringSoon(int $days = 30): array
     {
-        return ZatcaCertificate::where('is_active', true)
+        return $this->certificates()->where('is_active', true)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now()->addDays($days))
             ->get()
@@ -137,7 +158,7 @@ class CertificateManager
         $data['private_key'] = Crypt::encryptString($data['private_key']);
         $data['secret'] = Crypt::encryptString($data['secret']);
 
-        $model = ZatcaCertificate::create($data);
+        $model = ZatcaCertificate::create($data + ['owner_id' => $this->owner->id()]);
 
         return $this->modelToCertificate($model);
     }
@@ -147,7 +168,7 @@ class CertificateManager
      */
     protected function getFromDatabase(string $type): ?CertificateInterface
     {
-        $model = ZatcaCertificate::where('type', $type)
+        $model = $this->certificates()->where('type', $type)
             ->where('is_active', true)
             ->latest()
             ->first();
@@ -164,7 +185,7 @@ class CertificateManager
      */
     protected function storeToFile(CertificateInterface $certificate): CertificateInterface
     {
-        $path = $this->config['path'] ?? storage_path('zatca/certificates');
+        $path = $this->filePath();
         $type = $certificate->getType();
 
         if (! File::isDirectory($path)) {
@@ -189,7 +210,7 @@ class CertificateManager
      */
     protected function getFromFile(string $type): ?CertificateInterface
     {
-        $path = $this->config['path'] ?? storage_path('zatca/certificates');
+        $path = $this->filePath();
         $file = "{$path}/{$type}.json";
 
         if (! File::exists($file)) {

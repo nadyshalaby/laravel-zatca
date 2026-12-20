@@ -10,6 +10,7 @@ use Corecave\Zatca\Invoice\InvoiceBuilder;
 use Corecave\Zatca\Qr\QrGenerator;
 use Corecave\Zatca\Xml\UblGenerator;
 use Corecave\Zatca\Xml\XmlSigner;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 
 /**
@@ -20,12 +21,15 @@ use Illuminate\Console\Command;
  */
 class ComplianceCheckCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      */
     protected $signature = 'zatca:compliance-check
                             {--type=all : Invoice type to test (all, simplified, standard)}
                             {--save-xml : Save generated XML files for debugging}
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--verbose-errors : Show all validation messages including warnings}';
 
     /**
@@ -43,6 +47,8 @@ class ComplianceCheckCommand extends Command
         XmlSigner $signer,
         QrGenerator $qrGenerator
     ): int {
+        $this->useOwnerOption();
+
         $this->info('ZATCA Compliance Check');
         $this->info('======================');
         $this->newLine();

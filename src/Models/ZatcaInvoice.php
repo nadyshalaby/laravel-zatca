@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id
+ * @property int|null $owner_id
  * @property string $uuid
  * @property int $icv
  * @property string $invoice_number
@@ -41,6 +42,7 @@ class ZatcaInvoice extends Model
      * @var array<string>
      */
     protected $fillable = [
+        'owner_id',
         'uuid',
         'icv',
         'invoice_number',
@@ -71,6 +73,16 @@ class ZatcaInvoice extends Model
         'total_amount' => 'decimal:2',
         'vat_amount' => 'decimal:2',
     ];
+
+    /**
+     * Scope for the rows of one owner; null is the application's only owner.
+     */
+    public function scopeForOwner($query, ?int $ownerId)
+    {
+        return $ownerId === null
+            ? $query->whereNull('owner_id')
+            : $query->where('owner_id', $ownerId);
+    }
 
     /**
      * Scope for status.
@@ -169,7 +181,7 @@ class ZatcaInvoice extends Model
             return null;
         }
 
-        return self::where('invoice_number', $this->reference_id)->first();
+        return self::forOwner($this->owner_id)->where('invoice_number', $this->reference_id)->first();
     }
 
     /**
@@ -177,7 +189,7 @@ class ZatcaInvoice extends Model
      */
     public function relatedNotes()
     {
-        return self::where('reference_id', $this->invoice_number)->get();
+        return self::forOwner($this->owner_id)->where('reference_id', $this->invoice_number)->get();
     }
 
     /**
