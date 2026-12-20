@@ -525,8 +525,9 @@ The owner is an integer id of your choosing (a company, branch or tenant row), s
   a null `owner_id`, and a null owner works on exactly those rows.
 - **Moving an existing database to owners:** run the migration, then set `owner_id` on the
   existing rows to the company they belong to. Rows left null are not seen once an owner is named.
-- **The owner stays set** until another is named, so name it at the start of each job in a
-  queue worker or a scheduled command.
+- **The owner stays set** until another is named, also across jobs in a queue worker or
+  requests under Octane. Name it at the start of each job, or use `asOwner()`, which returns to
+  the previous owner when the callback ends.
 - **Artisan commands** take `--owner=<id>`. CSR and key files are then kept under
   `storage/zatca/owners/<id>/`, and file-stored certificates under `<path>/owners/<id>/`.
 - `zatca:cleanup --invoices` deletes the named owner's rows only; it no longer truncates the table.

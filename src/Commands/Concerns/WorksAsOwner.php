@@ -3,6 +3,7 @@
 namespace Corecave\Zatca\Commands\Concerns;
 
 use Corecave\Zatca\OwnerContext;
+use InvalidArgumentException;
 
 /**
  * The `--owner=` option of a command, for an application that keeps several
@@ -17,6 +18,10 @@ trait WorksAsOwner
         $option = $this->option('owner');
 
         if ($option !== null && $option !== '') {
+            if (! ctype_digit((string) $option)) {
+                throw new InvalidArgumentException("The --owner option must be a whole number, got [{$option}].");
+            }
+
             $owner->set((int) $option);
         }
 

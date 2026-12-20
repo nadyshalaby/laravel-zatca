@@ -49,6 +49,9 @@ class ZatcaManager
     {
         $this->owner()->set($ownerId);
 
+        // The client keeps the certificate it was first given; the next owner gets a fresh one.
+        $this->client = null;
+
         return $this;
     }
 
@@ -57,7 +60,14 @@ class ZatcaManager
      */
     public function asOwner(?int $ownerId, callable $callback): mixed
     {
-        return $this->owner()->runAs($ownerId, $callback);
+        $previous = $this->ownerId();
+        $this->forOwner($ownerId);
+
+        try {
+            return $callback();
+        } finally {
+            $this->forOwner($previous);
+        }
     }
 
     /**
