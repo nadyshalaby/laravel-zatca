@@ -3,11 +3,14 @@
 namespace Corecave\Zatca\Commands;
 
 use Corecave\Zatca\Certificate\CsrGenerator;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
 class GenerateCsrCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      */
@@ -18,6 +21,7 @@ class GenerateCsrCommand extends Command
                             {--vat-number= : VAT registration number (15 digits)}
                             {--invoice-types=1100 : Invoice types (1000=B2C, 0100=B2B, 1100=Both)}
                             {--save : Save CSR and private key to files}
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--output= : Output directory for files}';
 
     /**
@@ -30,6 +34,8 @@ class GenerateCsrCommand extends Command
      */
     public function handle(CsrGenerator $generator): int
     {
+        $this->useOwnerOption();
+
         $this->info('Generating CSR for ZATCA onboarding...');
         $this->newLine();
 
@@ -132,7 +138,7 @@ class GenerateCsrCommand extends Command
      */
     protected function saveFiles(array $result): void
     {
-        $outputDir = $this->option('output') ?? storage_path('zatca');
+        $outputDir = $this->option('output') ?? $this->useOwnerOption()->path(storage_path('zatca'));
 
         if (! is_dir($outputDir)) {
             mkdir($outputDir, 0755, true);

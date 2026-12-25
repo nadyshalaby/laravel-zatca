@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id
+ * @property int|null $owner_id
  * @property string $type
  * @property string $certificate
  * @property string $private_key
@@ -35,6 +36,7 @@ class ZatcaCertificate extends Model
      * @var array<string>
      */
     protected $fillable = [
+        'owner_id',
         'type',
         'certificate',
         'private_key',
@@ -67,6 +69,16 @@ class ZatcaCertificate extends Model
         'private_key',
         'secret',
     ];
+
+    /**
+     * Scope for the rows of one owner; null is the application's only owner.
+     */
+    public function scopeForOwner($query, ?int $ownerId)
+    {
+        return $ownerId === null
+            ? $query->whereNull('owner_id')
+            : $query->where('owner_id', $ownerId);
+    }
 
     /**
      * Scope for active certificates.

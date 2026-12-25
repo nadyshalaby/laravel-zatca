@@ -33,6 +33,9 @@ class ZatcaServiceProvider extends ServiceProvider
             'zatca'
         );
 
+        // One owner context for the request: the managers below all read it
+        $this->app->singleton(OwnerContext::class);
+
         // Register the main Zatca manager
         $this->app->singleton('zatca', function ($app) {
             return new ZatcaManager($app);
@@ -53,7 +56,8 @@ class ZatcaServiceProvider extends ServiceProvider
         // Register certificate manager
         $this->app->singleton(CertificateManager::class, function ($app) {
             return new CertificateManager(
-                config('zatca.certificates', [])
+                config('zatca.certificates', []),
+                $app->make(OwnerContext::class)
             );
         });
 
@@ -79,7 +83,7 @@ class ZatcaServiceProvider extends ServiceProvider
 
         // Register hash chain manager
         $this->app->singleton(HashChainManager::class, function ($app) {
-            return new HashChainManager;
+            return new HashChainManager($app->make(OwnerContext::class));
         });
 
         // Register invoice builder
@@ -130,6 +134,7 @@ class ZatcaServiceProvider extends ServiceProvider
     {
         return [
             'zatca',
+            OwnerContext::class,
             ApiClientInterface::class,
             CsrGenerator::class,
             CertificateManager::class,

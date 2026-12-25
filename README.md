@@ -496,6 +496,42 @@ $tlvData = $invoice->qr_code;
 
 **Note:** Requires `simplesoftwareio/simple-qrcode` package.
 
+## Several Companies in One Database
+
+ZATCA issues a certificate per VAT number, and each certificate keeps its own invoice
+counter (ICV) and its own previous-invoice hash. When one database holds several
+VAT-registered companies, name the company (the "owner") before calling the package. Every
+call after that reads and writes that owner's certificate, counter and hash chain only:
+
+```php
+use Corecave\Zatca\Facades\Zatca;
+
+// Onboard a company with its own certificate
+Zatca::forOwner($company->id);
+Zatca::runCompliance($otp, ['csr_params' => $company->csrParams()]);
+Zatca::requestProductionCsid();
+
+// Issue an invoice in that company's chain
+$result = Zatca::forOwner($company->id)->process($invoice);
+
+// Do one thing as another company, then return to the one named before
+$certificate = Zatca::asOwner($other->id, fn () => Zatca::certificate()->getActive('production'));
+```
+
+The owner is an integer id of your choosing (a company, branch or tenant row), stored in
+`zatca_certificates.owner_id` and `zatca_invoices.owner_id`.
+
+- **An application with one company changes nothing.** It never names an owner, its rows keep
+  a null `owner_id`, and a null owner works on exactly those rows.
+- **Moving an existing database to owners:** run the migration, then set `owner_id` on the
+  existing rows to the company they belong to. Rows left null are not seen once an owner is named.
+- **The owner stays set** until another is named, also across jobs in a queue worker or
+  requests under Octane. Name it at the start of each job, or use `asOwner()`, which returns to
+  the previous owner when the callback ends.
+- **Artisan commands** take `--owner=<id>`. CSR and key files are then kept under
+  `storage/zatca/owners/<id>/`, and file-stored certificates under `<path>/owners/<id>/`.
+- `zatca:cleanup --invoices` deletes the named owner's rows only; it no longer truncates the table.
+
 ## Artisan Commands
 
 ### Generate CSR
@@ -630,6 +666,10 @@ protected $listen = [
 ```
 
 ## Changelog
+
+### Unreleased
+- Per-owner certificates, invoice counters and hash chains for several companies in one database (`Zatca::forOwner()`, `Zatca::asOwner()`, `owner_id` on both tables, `--owner` on the commands)
+- `cleanup` deletes the current owner's invoices instead of truncating the table
 
 ### v1.2.0 (2024-12-16)
 

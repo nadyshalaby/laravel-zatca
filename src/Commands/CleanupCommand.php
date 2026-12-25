@@ -4,11 +4,14 @@ namespace Corecave\Zatca\Commands;
 
 use Corecave\Zatca\Models\ZatcaCertificate;
 use Corecave\Zatca\Models\ZatcaInvoice;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
 class CleanupCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      *
@@ -22,6 +25,7 @@ class CleanupCommand extends Command
                             {--invoices : Clean up all ZATCA invoices from database}
                             {--debug : Clean up debug files (XML dumps, etc.)}
                             {--all : Clean up everything}
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--force : Skip confirmation prompts}';
 
     /**
@@ -36,6 +40,8 @@ class CleanupCommand extends Command
      */
     public function handle(): int
     {
+        $this->useOwnerOption();
+
         $this->info('ZATCA Cleanup Utility');
         $this->newLine();
 
@@ -130,12 +136,12 @@ class CleanupCommand extends Command
         $items = [];
 
         if ($all || $this->option('compliance') || $this->option('certificates')) {
-            $count = ZatcaCertificate::where('type', 'compliance')->count();
+            $count = ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'compliance')->count();
             $items[] = "Compliance certificates ({$count} found)";
         }
 
         if ($all || $this->option('production') || $this->option('certificates')) {
-            $count = ZatcaCertificate::where('type', 'production')->count();
+            $count = ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'production')->count();
             $items[] = "Production certificates ({$count} found)";
         }
 
@@ -144,7 +150,7 @@ class CleanupCommand extends Command
         }
 
         if ($all || $this->option('invoices')) {
-            $count = ZatcaInvoice::count();
+            $count = ZatcaInvoice::forOwner($this->useOwnerOption()->id())->count();
             $items[] = "ZATCA invoices ({$count} found)";
         }
 
@@ -160,14 +166,14 @@ class CleanupCommand extends Command
      */
     protected function cleanComplianceCertificates(): void
     {
-        $count = ZatcaCertificate::where('type', 'compliance')->count();
+        $count = ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'compliance')->count();
 
         if ($count === 0) {
             $this->line('  <fg=yellow>●</> No compliance certificates found.');
             return;
         }
 
-        ZatcaCertificate::where('type', 'compliance')->delete();
+        ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'compliance')->delete();
         $this->line("  <fg=green>✓</> Deleted {$count} compliance certificate(s).");
     }
 
@@ -176,14 +182,14 @@ class CleanupCommand extends Command
      */
     protected function cleanProductionCertificates(): void
     {
-        $count = ZatcaCertificate::where('type', 'production')->count();
+        $count = ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'production')->count();
 
         if ($count === 0) {
             $this->line('  <fg=yellow>●</> No production certificates found.');
             return;
         }
 
-        ZatcaCertificate::where('type', 'production')->delete();
+        ZatcaCertificate::forOwner($this->useOwnerOption()->id())->where('type', 'production')->delete();
         $this->line("  <fg=green>✓</> Deleted {$count} production certificate(s).");
     }
 
@@ -192,7 +198,7 @@ class CleanupCommand extends Command
      */
     protected function cleanCsrFiles(): void
     {
-        $storagePath = storage_path('zatca');
+        $storagePath = $this->useOwnerOption()->path(storage_path('zatca'));
         $files = [
             'csr.pem' => 'CSR file',
             'private_key.pem' => 'Private key file',
@@ -220,14 +226,15 @@ class CleanupCommand extends Command
      */
     protected function cleanInvoices(): void
     {
-        $count = ZatcaInvoice::count();
+        $count = ZatcaInvoice::forOwner($this->useOwnerOption()->id())->count();
 
         if ($count === 0) {
             $this->line('  <fg=yellow>●</> No ZATCA invoices found.');
             return;
         }
 
-        ZatcaInvoice::truncate();
+        // Never truncate: the table also holds the other owners' chains.
+        ZatcaInvoice::forOwner($this->useOwnerOption()->id())->delete();
         $this->line("  <fg=green>✓</> Deleted {$count} ZATCA invoice(s).");
 
         // Also reset ICV counter if using database storage

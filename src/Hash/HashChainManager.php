@@ -3,6 +3,8 @@
 namespace Corecave\Zatca\Hash;
 
 use Corecave\Zatca\Models\ZatcaInvoice;
+use Corecave\Zatca\OwnerContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -13,6 +15,21 @@ class HashChainManager
      * This is base64 of SHA-256 hash of "0".
      */
     private const INITIAL_HASH = 'NWZlY2ViNjZmZmMzNmY3Y2QzOTAzNmQ5MmUyOWZjNjBlOTA4ODNlMTNkNjUwNWQ2Njc0N2ZhZDc2YzM4OWQ1MA==';
+
+    protected OwnerContext $owner;
+
+    public function __construct(?OwnerContext $owner = null)
+    {
+        $this->owner = $owner ?? new OwnerContext;
+    }
+
+    /**
+     * The current owner's invoices: each owner keeps its own counter and its own chain.
+     */
+    protected function invoices(): Builder
+    {
+        return ZatcaInvoice::query()->forOwner($this->owner->id());
+    }
 
     /**
      * Get the next Invoice Counter Value (ICV).
@@ -30,7 +47,7 @@ class HashChainManager
                 DB::select('SELECT pg_advisory_xact_lock(1)');
             }
 
-            $maxIcv = ZatcaInvoice::max('icv');
+            $maxIcv = $this->invoices()->max('icv');
 
             return ($maxIcv ?? 0) + 1;
         });
@@ -42,7 +59,7 @@ class HashChainManager
      */
     public function getPreviousInvoiceHash(): string
     {
-        $lastInvoice = ZatcaInvoice::orderBy('icv', 'desc')->first();
+        $lastInvoice = $this->invoices()->orderBy('icv', 'desc')->first();
 
         if (! $lastInvoice || empty($lastInvoice->hash)) {
             return $this->getInitialHash();
@@ -87,6 +104,7 @@ class HashChainManager
         ?string $referenceId = null
     ): ZatcaInvoice {
         return ZatcaInvoice::create([
+            'owner_id' => $this->owner->id(),
             'uuid' => $uuid,
             'icv' => $icv,
             'invoice_number' => $invoiceNumber,
@@ -114,7 +132,7 @@ class HashChainManager
         ?string $signedXml = null,
         ?string $qrCode = null
     ): bool {
-        $invoice = ZatcaInvoice::where('uuid', $uuid)->first();
+        $invoice = $this->invoices()->where('uuid', $uuid)->first();
 
         if (! $invoice) {
             return false;
@@ -142,7 +160,7 @@ class HashChainManager
      */
     public function getInvoiceByUuid(string $uuid): ?ZatcaInvoice
     {
-        return ZatcaInvoice::where('uuid', $uuid)->first();
+        return $this->invoices()->where('uuid', $uuid)->first();
     }
 
     /**
@@ -150,7 +168,7 @@ class HashChainManager
      */
     public function getInvoiceByNumber(string $invoiceNumber): ?ZatcaInvoice
     {
-        return ZatcaInvoice::where('invoice_number', $invoiceNumber)->first();
+        return $this->invoices()->where('invoice_number', $invoiceNumber)->first();
     }
 
     /**
@@ -158,7 +176,7 @@ class HashChainManager
      */
     public function verifyChain(?int $fromIcv = null, ?int $toIcv = null): array
     {
-        $query = ZatcaInvoice::orderBy('icv');
+        $query = $this->invoices()->orderBy('icv');
 
         if ($fromIcv !== null) {
             $query->where('icv', '>=', $fromIcv);
@@ -200,13 +218,13 @@ class HashChainManager
     public function getStatistics(): array
     {
         return [
-            'total_invoices' => ZatcaInvoice::count(),
-            'pending' => ZatcaInvoice::where('status', 'pending')->count(),
-            'reported' => ZatcaInvoice::where('status', 'reported')->count(),
-            'cleared' => ZatcaInvoice::where('status', 'cleared')->count(),
-            'rejected' => ZatcaInvoice::where('status', 'rejected')->count(),
-            'last_icv' => ZatcaInvoice::max('icv') ?? 0,
-            'last_invoice_date' => ZatcaInvoice::max('created_at'),
+            'total_invoices' => $this->invoices()->count(),
+            'pending' => $this->invoices()->where('status', 'pending')->count(),
+            'reported' => $this->invoices()->where('status', 'reported')->count(),
+            'cleared' => $this->invoices()->where('status', 'cleared')->count(),
+            'rejected' => $this->invoices()->where('status', 'rejected')->count(),
+            'last_icv' => $this->invoices()->max('icv') ?? 0,
+            'last_invoice_date' => $this->invoices()->max('created_at'),
         ];
     }
 
@@ -224,7 +242,7 @@ class HashChainManager
      */
     public function isIcvUsed(int $icv): bool
     {
-        return ZatcaInvoice::where('icv', $icv)->exists();
+        return $this->invoices()->where('icv', $icv)->exists();
     }
 
     /**
@@ -232,7 +250,7 @@ class HashChainManager
      */
     public function getInvoicesInRange(string $startDate, string $endDate): \Illuminate\Database\Eloquent\Collection
     {
-        return ZatcaInvoice::whereBetween('created_at', [$startDate, $endDate])
+        return $this->invoices()->whereBetween('created_at', [$startDate, $endDate])
             ->orderBy('icv')
             ->get();
     }

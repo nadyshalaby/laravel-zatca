@@ -11,10 +11,13 @@ use Corecave\Zatca\Invoice\InvoiceBuilder;
 use Corecave\Zatca\Qr\QrGenerator;
 use Corecave\Zatca\Xml\UblGenerator;
 use Corecave\Zatca\Xml\XmlSigner;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 
 class ComplianceCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      */
@@ -22,6 +25,7 @@ class ComplianceCommand extends Command
                             {--otp= : OTP from FATOORA portal}
                             {--csr= : Path to CSR file}
                             {--private-key= : Path to private key file}
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--skip-checks : Skip compliance invoice checks}';
 
     /**
@@ -40,6 +44,8 @@ class ComplianceCommand extends Command
         XmlSigner $signer,
         QrGenerator $qrGenerator
     ): int {
+        $this->useOwnerOption();
+
         $this->info('Starting ZATCA Compliance Process...');
         $this->newLine();
 
@@ -134,8 +140,9 @@ class ComplianceCommand extends Command
         }
 
         // Check for stored CSR
-        $storedCsr = storage_path('zatca/csr.pem');
-        $storedKey = storage_path('zatca/private_key.pem');
+        $storagePath = $this->useOwnerOption()->path(storage_path('zatca'));
+        $storedCsr = "{$storagePath}/csr.pem";
+        $storedKey = "{$storagePath}/private_key.pem";
 
         if (file_exists($storedCsr) && file_exists($storedKey)) {
             if ($this->confirm('Use existing CSR from storage?', true)) {

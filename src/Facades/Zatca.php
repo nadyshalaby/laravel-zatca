@@ -8,6 +8,9 @@ use Corecave\Zatca\ZatcaManager;
 use Illuminate\Support\Facades\Facade;
 
 /**
+ * @method static ZatcaManager forOwner(?int $ownerId)
+ * @method static mixed asOwner(?int $ownerId, callable $callback)
+ * @method static int|null ownerId()
  * @method static InvoiceBuilder invoice()
  * @method static \Corecave\Zatca\Certificate\CertificateManager certificate()
  * @method static \Corecave\Zatca\Certificate\CsrGenerator csr()

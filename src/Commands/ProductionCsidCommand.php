@@ -5,14 +5,18 @@ namespace Corecave\Zatca\Commands;
 use Corecave\Zatca\Certificate\Certificate;
 use Corecave\Zatca\Certificate\CertificateManager;
 use Corecave\Zatca\Contracts\ApiClientInterface;
+use Corecave\Zatca\Commands\Concerns\WorksAsOwner;
 use Illuminate\Console\Command;
 
 class ProductionCsidCommand extends Command
 {
+    use WorksAsOwner;
+
     /**
      * The name and signature of the console command.
      */
     protected $signature = 'zatca:production-csid
+                            {--owner= : Owner (company) id, when the database holds several}
                             {--request-id= : Compliance request ID (if not stored)}';
 
     /**
@@ -25,6 +29,8 @@ class ProductionCsidCommand extends Command
      */
     public function handle(CertificateManager $certManager, ApiClientInterface $client): int
     {
+        $this->useOwnerOption();
+
         $this->info('Requesting Production CSID...');
         $this->newLine();
 
